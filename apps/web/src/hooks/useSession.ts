@@ -17,6 +17,8 @@ export function useSession(): SessionState {
       client.setQueryData(['session'], { authenticated: false });
       client.removeQueries({ queryKey: ['files'] });
       client.removeQueries({ queryKey: ['storage'] });
+      client.removeQueries({ queryKey: ['links'] });
+      client.removeQueries({ queryKey: ['transfer-events'] });
     }
     window.addEventListener('session-expired', expire);
     return (): void => window.removeEventListener('session-expired', expire);

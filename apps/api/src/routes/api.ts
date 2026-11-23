@@ -1,3 +1,5 @@
+import { LinkService } from '../services/link-service.js';
+import { fileTypes } from '../config/file-types.js';
 import { randomUUID } from 'node:crypto';
 import { Router } from 'express';
 import multer from 'multer';
@@ -9,7 +11,7 @@ import { FileService } from '../services/file-service.js';
 import { resumableRoutes } from './resumable.js';
 import { getLanUrls } from '../utils/network.js';
 
-export function apiRoutes(config: AppConfig, service: FileService): Router {
+export function apiRoutes(config: AppConfig, service: FileService, links: LinkService): Router {
   const router = Router();
   const authentication = new Authentication(config);
   const controller = new FileController(service, config);
@@ -18,7 +20,29 @@ export function apiRoutes(config: AppConfig, service: FileService): Router {
   router.get('/auth/session', (request, response): void => { response.json({ authenticated: authentication.authenticated(request) }); });
   router.post('/auth/session', loginLimit, (request, response): void => authentication.login(request, response));
   router.delete('/auth/session', (request, response): void => authentication.logout(request, response));
+  const publicLimit = rateLimit({ windowMs: 60_000, limit: 60, standardHeaders: 'draft-8', legacyHeaders: false });
+  router.use('/public', publicLimit);
+  router.get('/public/inbox/:token', (request, response): void => {
+    const link = links.require(request.params.token, 'inbox');
+    response.json({ label: link.label, expiresAt: link.expiresAt, maxUploadBytes: config.maxUploadBytes, extensions: Object.keys(fileTypes) });
+  });
+  router.post('/public/inbox/:token', (request, _response, next): void => {
+    authentication.validateOrigin(request);
+    links.require(request.params.token, 'inbox');
+    next();
+  }, upload.single('file'), (request, response): Promise<void> => controller.receive(request, response, (): void => {
+    links.require(request.params.token, 'inbox');
+  }));
+  router.get('/public/download/:token', async (request, response, next): Promise<void> => {
+    const link = links.require(request.params.token, 'download');
+    Object.assign(request.params, { id: link.fileId ?? '' });
+    await controller.download(request, response, next);
+  });
   router.use(authentication.protect);
+  router.get('/links', (_request, response): void => { response.json({ links: links.list() }); });
+  router.post('/links', async (request, response): Promise<void> => { response.status(201).json({ link: await links.create(request.body) }); });
+  router.delete('/links/:id', async (request, response): Promise<void> => { await links.revoke(request.params.id); response.status(204).end(); });
+  router.get('/transfer-events', (_request, response): void => { response.json({ events: service.transferEvents() }); });
   router.use('/uploads/resumable', resumableRoutes(service, config));
   router.get('/server/lan-urls', (request, response): void => {
     const port = request.socket.localPort ?? config.port;

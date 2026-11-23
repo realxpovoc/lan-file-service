@@ -63,6 +63,10 @@ export class FileRepository {
     return total;
   }
 
+  has(id: string): boolean {
+    return this.files.has(id);
+  }
+
   get(id: string): StoredFile {
     const file = this.files.get(id);
     if (!file) throw new HttpError(404, 'FILE_NOT_FOUND', 'File does not exist');

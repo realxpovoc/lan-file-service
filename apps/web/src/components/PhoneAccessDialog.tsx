@@ -19,7 +19,7 @@ export function PhoneAccessDialog(): ReactElement {
   return (
     <Dialog.Root open={open} onOpenChange={setOpen}>
       <Dialog.Trigger asChild>
-        <Button variant="outline" aria-label="Open on phone">
+        <Button variant="outline" className="max-sm:size-8 max-sm:px-0" aria-label="Open on phone">
           <QrCode className="size-4" aria-hidden="true" />
           <span className="hidden sm:inline">Open on phone</span>
         </Button>

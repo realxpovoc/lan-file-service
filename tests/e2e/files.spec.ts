@@ -500,3 +500,59 @@ test('resumes at the server-confirmed offset after a successful chunk response i
   const download = await request.get(files[0].downloadUrl, { headers: apiHeaders });
   expect(await download.body()).toEqual(bytes);
 });
+
+test('receives files from guests, reports completion and revokes public links', async ({ browser, page }): Promise<void> => {
+  const filename = 'inbox-from-guest.txt';
+  const bytes = Buffer.from('hello from a guest');
+  const guestContext = await browser.newContext();
+  try {
+    await page.goto('/');
+    await page.getByLabel('Access key', { exact: true }).fill(accessKey);
+    await page.getByRole('button', { name: 'Sign in', exact: true }).click();
+    await page.getByRole('button', { name: 'Inboxes & links' }).click();
+    await page.getByRole('textbox', { name: 'Link name' }).fill('Guest receipts');
+    await page.getByRole('button', { name: 'Create inbox', exact: true }).click();
+    const inboxRow = page.getByRole('listitem').filter({ hasText: 'Guest receipts' });
+    await expect(inboxRow.getByRole('button', { name: 'Copy link' })).toBeEnabled();
+    await page.context().grantPermissions(['clipboard-read', 'clipboard-write']);
+    await page.getByRole('combobox', { name: 'Address used when copying links' }).selectOption(new URL(page.url()).origin);
+    await inboxRow.getByRole('button', { name: 'Copy link' }).click();
+    await expect(page.getByText('Link copied.', { exact: true })).toBeVisible();
+    const inboxUrl = await page.evaluate(() => navigator.clipboard.readText());
+    expect(new URL(inboxUrl).pathname).toBe('/receive');
+    const guest = await guestContext.newPage();
+    await guest.goto(inboxUrl);
+    await expect(guest.getByRole('heading', { name: 'Guest receipts' })).toBeVisible();
+    await guest.getByLabel('Choose files').setInputFiles({ name: filename, mimeType: 'text/plain', buffer: bytes });
+    await guest.getByRole('button', { name: /^Send/ }).click();
+    await expect(guest.getByText(`${filename} — received successfully`, { exact: true })).toBeVisible();
+
+    await page.getByRole('button', { name: /^Notifications/ }).click();
+    const notifications = page.getByRole('dialog', { name: 'Notifications' });
+    await expect(notifications.getByText(filename, { exact: true })).toBeVisible({ timeout: 12_000 });
+    await expect(notifications.getByText('File received', { exact: true })).toBeVisible();
+    await notifications.getByRole('button', { name: 'Close notifications' }).click();
+
+    await inboxRow.getByRole('button', { name: 'Revoke' }).click();
+    await expect(inboxRow.getByText(/revoked/)).toBeVisible();
+    await guest.reload();
+    await expect(guest.getByRole('alert')).toContainText(/expired|revoked|unavailable/i);
+
+    await page.getByRole('button', { name: 'Files', exact: true }).click();
+    await page.getByRole('textbox', { name: 'Search files' }).fill(filename);
+    await page.getByRole('button', { name: `Share file ${filename}`, exact: true }).click();
+    await page.getByRole('button', { name: 'Create download link', exact: true }).click();
+    const shareRow = page.getByRole('listitem').filter({ hasText: filename });
+    await expect(shareRow.getByRole('button', { name: 'Copy link' })).toBeEnabled();
+    const shareList = await page.request.get(`${apiPrefix}/links`);
+    const share = (await shareList.json()).links.find((link: { label: string }): boolean => link.label === filename);
+    const download = await guest.request.get(`${apiPrefix}/public/download/${share.token}`);
+    expect(download.ok()).toBe(true);
+    expect(await download.body()).toEqual(bytes);
+    await shareRow.getByRole('button', { name: 'Revoke' }).click();
+    await expect(shareRow.getByText(/revoked/)).toBeVisible();
+    expect((await guest.request.get(`${apiPrefix}/public/download/${share.token}`)).status()).toBe(404);
+  } finally {
+    await guestContext.close();
+  }
+});

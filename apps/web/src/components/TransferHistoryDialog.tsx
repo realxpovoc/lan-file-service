@@ -37,7 +37,7 @@ export function TransferHistoryDialog(): ReactElement {
 
   return <Dialog.Root open={open} onOpenChange={changeOpen}>
     <Dialog.Trigger asChild>
-      <Button variant="outline" aria-label="Transfer history" title="Transfer history">
+      <Button variant="outline" className="max-sm:size-8 max-sm:px-0" aria-label="Transfer history" title="Transfer history">
         <History className="size-4" aria-hidden="true" /><span className="hidden lg:inline">History</span>
       </Button>
     </Dialog.Trigger>

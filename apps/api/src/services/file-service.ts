@@ -12,6 +12,16 @@ import { HttpError } from '../utils/errors.js';
 
 export class FileService {
   private reservedBytes = 0;
+  private readonly events: { id: string; kind: 'upload' | 'inbox' | 'download'; name: string; at: string }[] = [];
+
+  recordEvent(kind: 'upload' | 'inbox' | 'download', name: string): void {
+    this.events.unshift({ id: randomUUID(), kind, name, at: new Date().toISOString() });
+    this.events.splice(100);
+  }
+
+  transferEvents(): readonly { id: string; kind: 'upload' | 'inbox' | 'download'; name: string; at: string }[] {
+    return [...this.events];
+  }
 
   constructor(readonly repository: FileRepository, private readonly config: AppConfig) {}
 
@@ -27,7 +37,7 @@ export class FileService {
     };
   }
 
-  async upload(file: Pick<Express.Multer.File, 'path' | 'originalname' | 'size'>, signal: AbortSignal, options: { reserved?: boolean; unicodeName?: boolean } = {}): Promise<ReturnType<typeof publicFile>> {
+  async upload(file: Pick<Express.Multer.File, 'path' | 'originalname' | 'size'>, signal: AbortSignal, options: { reserved?: boolean; unicodeName?: boolean; inbox?: boolean } = {}): Promise<ReturnType<typeof publicFile>> {
     signal.throwIfAborted();
     const originalName = options.unicodeName ? file.originalname : decodeFilename(file.originalname);
     if (originalName.length === 0 || originalName.length > 255 || [...originalName].some((character) => character.charCodeAt(0) < 32 || character.charCodeAt(0) === 127 || character === '/' || character === '\\')) throw new HttpError(400, 'INVALID_FILENAME', 'Invalid filename');
@@ -43,6 +53,7 @@ export class FileService {
       };
       await chmod(file.path, 0o600);
       await this.repository.insert(metadata, file.path, signal);
+      this.recordEvent(options.inbox ? 'inbox' : 'upload', originalName);
       return publicFile(metadata, this.config.apiPrefix);
     } finally {
       release();

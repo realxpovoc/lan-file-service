@@ -8,7 +8,7 @@ export function responseError(body: ErrorResponse, status: number): Error {
   return new Error(body.error?.message ?? `Request failed (${status}). Please try again.`);
 }
 
-async function request<T>(path: string, init?: RequestInit): Promise<T> {
+export async function request<T>(path: string, init?: RequestInit): Promise<T> {
   const response = await fetch(apiUrl(path), { ...init, credentials: 'same-origin' });
   if (!response.ok) {
     const body: ErrorResponse = await response.json().catch(() => ({}));
@@ -64,7 +64,7 @@ export function deleteFile(id: string): Promise<unknown> {
   return request(`/files/${encodeURIComponent(id)}`, { method: 'DELETE' });
 }
 
-export function uploadFile(file: File, onProgress: (percent: number) => void, signal?: AbortSignal): Promise<StoredFile> {
+export function uploadFile(file: File, onProgress: (percent: number) => void, signal?: AbortSignal, path = '/files/upload'): Promise<StoredFile> {
   if (signal?.aborted) return Promise.reject(new DOMException('Upload cancelled.', 'AbortError'));
   return new Promise((resolve, reject) => {
     const xhr = new XMLHttpRequest();
@@ -82,7 +82,7 @@ export function uploadFile(file: File, onProgress: (percent: number) => void, si
       cleanup();
       reject(error);
     }
-    xhr.open('POST', apiUrl('/files/upload'));
+    xhr.open('POST', apiUrl(path));
     xhr.withCredentials = true;
     xhr.upload.onprogress = (event): void => {
       if (event.lengthComputable && !signal?.aborted) onProgress(Math.min(99, Math.round(event.loaded / event.total * 100)));
@@ -124,4 +124,15 @@ export async function prepareBundleDownload(ids: readonly string[]): Promise<str
     throw responseError({ error: { message: messages[response.status] ?? 'Unable to prepare the ZIP download. Please try again.' } }, response.status);
   }
   return url;
+}
+
+export interface TransferEvent {
+  readonly id: string;
+  readonly kind: 'upload' | 'inbox' | 'download';
+  readonly name: string;
+  readonly at: string;
+}
+
+export function listTransferEvents(): Promise<{ events: TransferEvent[] }> {
+  return request('/transfer-events');
 }

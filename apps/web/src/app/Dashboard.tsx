@@ -7,8 +7,10 @@ import { AlertDialog, AlertDialogCancel, AlertDialogContent, AlertDialogDescript
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
+import { LinkManager } from '../components/LinkManager';
 import { Brand } from '../components/Brand';
 import { FileTable } from '../components/FileTable';
+import { NotificationsDialog } from '../components/NotificationsDialog';
 import { PhoneAccessDialog } from '../components/PhoneAccessDialog';
 import { StorageDashboard } from '../components/StorageDashboard';
 import { TransferHistoryDialog } from '../components/TransferHistoryDialog';
@@ -28,6 +30,8 @@ interface DashboardProps {
 }
 
 export function Dashboard({ onLogout, loggingOut }: DashboardProps): ReactElement {
+  const [page, setPage] = useState<'files' | 'links'>('files');
+  const [sharingFile, setSharingFile] = useState<StoredFile | null>(null);
   const [filters, setFilters] = useState<FileFilters>(initialFilters);
   const [search, setSearch] = useState('');
   const [selectedIds, setSelectedIds] = useState<readonly string[]>([]);
@@ -65,6 +69,7 @@ export function Dashboard({ onLogout, loggingOut }: DashboardProps): ReactElemen
     }
   }
   const onAction: FileActionHandler = (action, file): void => {
+    if (action === 'share') { setSharingFile(file); setPage('links'); }
     if (action === 'delete') { remove.reset(); setDeleting(file); }
     if (action === 'copyId') copyValue(file.id, 'File ID').catch(() => {});
     if (action === 'copyUrl') copyValue(new URL(file.downloadUrl, window.location.origin).href, 'Download URL').catch(() => {});
@@ -108,12 +113,16 @@ export function Dashboard({ onLogout, loggingOut }: DashboardProps): ReactElemen
       <Brand />
       <div className="flex items-center gap-1 sm:gap-4">
         <span className="hidden items-center gap-2 text-xs text-muted-foreground lg:inline-flex"><span className="size-1.5 rounded-full bg-primary shadow-sm shadow-primary/50" />Connected to your server</span>
+        <NotificationsDialog />
         <TransferHistoryDialog />
         <PhoneAccessDialog />
-        <Button variant="outline" aria-label="Sign out" disabled={loggingOut} onClick={onLogout}><LogOut className="size-4" aria-hidden="true" /><span className="hidden sm:inline">Sign out</span></Button>
+        <Button variant="outline" className="max-sm:size-8 max-sm:px-0" aria-label="Sign out" disabled={loggingOut} onClick={onLogout}><LogOut className="size-4" aria-hidden="true" /><span className="hidden sm:inline">Sign out</span></Button>
       </div>
     </div></header>
     <main className="mx-auto max-w-7xl px-4 py-8 sm:px-8 sm:py-11">
+      <nav className="mb-6 flex gap-2" aria-label="Management pages"><Button variant={page === 'files' ? 'default' : 'outline'} aria-pressed={page === 'files'} onClick={(): void => setPage('files')}>Files</Button><Button variant={page === 'links' ? 'default' : 'outline'} aria-pressed={page === 'links'} onClick={(): void => setPage('links')}>Inboxes &amp; links</Button></nav>
+      {page === 'links' && <LinkManager file={sharingFile} onClearFile={(): void => setSharingFile(null)} />}
+      <div hidden={page !== 'files'}>
       <div className="mb-7 flex items-center justify-between gap-4"><h1 className="text-3xl font-semibold tracking-tight">Shared files</h1><Button variant="outline" aria-label="Refresh" onClick={retry} disabled={refreshing}><RefreshCw className={`size-4 ${refreshing ? 'animate-spin' : ''}`} aria-hidden="true" />Refresh</Button></div>
       {storage.error && <Alert variant="destructive" className="mb-5"><AlertTitle>Storage information unavailable</AlertTitle><AlertDescription>{errorMessage(storage.error)}<Button variant="outline" size="sm" onClick={retry}>Retry</Button></AlertDescription></Alert>}
       {storage.data && <><StorageDashboard usage={storage.data} reviewing={filters.retention === 'expired'} onReview={(): void => setFilters((current) => ({ ...current, retention: current.retention === 'expired' ? '' : 'expired', page: 1 }))} /><UploadPanel maxBytes={storage.data.maxUploadBytes} extensions={storage.data.extensions} suspended={loggingOut} onUploaded={refresh} /></>}
@@ -133,7 +142,8 @@ export function Dashboard({ onLogout, loggingOut }: DashboardProps): ReactElemen
         {files.error && <Alert variant="destructive" className="m-4 w-auto"><AlertTitle>Unable to load files</AlertTitle><AlertDescription>{errorMessage(files.error)}<Button variant="outline" size="sm" onClick={retry}>Retry</Button></AlertDescription></Alert>}
         <FileTable selection={{ ids: selectedIds, pageFiles: files.data?.files ?? [], onSelect: (id, checked): void => selectFiles([id], checked), onSelectPage: (checked): void => selectFiles((files.data?.files ?? []).map((file) => file.id), checked) }} data={files.data} filters={filters} loading={files.isLoading} onAction={onAction} onPageChange={(page, pageSize): void => setFilters((current) => ({ ...current, page, pageSize }))} />
       </Card>
-      <footer className="mt-5 flex flex-col justify-between gap-2 text-[11px] text-muted-foreground sm:flex-row"><span>Files are stored on the server computer.</span><span>Download links require sign-in.</span></footer>
+      </div>
+      <footer className="mt-5 flex flex-col justify-between gap-2 text-[11px] text-muted-foreground sm:flex-row"><span>Files are stored on the server computer.</span><span>Shared links grant access until expiry or revocation.</span></footer>
     </main>
     <AlertDialog open={deleting !== null} onOpenChange={(open): void => { if (!open && !remove.isPending) setDeleting(null); }}>
       <AlertDialogContent>

@@ -22,14 +22,17 @@ const textPreviewLimit = 64 * 1024;
 export class FileController {
   constructor(private readonly service: FileService, private readonly config: AppConfig) {}
 
-  upload = async (request: Request, response: Response): Promise<void> => {
+  upload = (request: Request, response: Response): Promise<void> => this.receive(request, response);
+
+  async receive(request: Request, response: Response, checkInbox?: () => void): Promise<void> {
     if (!request.file) throw new HttpError(400, 'FILE_REQUIRED', 'Select one file');
     const abort = new AbortController();
     const disconnected = (): void => { if (!response.writableEnded) abort.abort(); };
     response.once('close', disconnected);
     if (response.destroyed) disconnected();
     try {
-      const file = await this.service.upload(request.file, abort.signal);
+      checkInbox?.();
+      const file = await this.service.upload(request.file, abort.signal, { inbox: Boolean(checkInbox) });
       if (!response.destroyed) response.status(201).json({ file });
     } catch (error) {
       if (!abort.signal.aborted) throw error;
@@ -37,7 +40,7 @@ export class FileController {
       response.off('close', disconnected);
       await rm(request.file.path, { force: true });
     }
-  };
+  }
 
   list = (request: Request, response: Response): void => {
     response.json(this.service.list(listSchema.parse(request.query)));
@@ -52,6 +55,11 @@ export class FileController {
     const file = this.service.repository.get(idSchema.parse(request.params.id));
     const filename = this.service.repository.binaryPath(file.id);
     await requireStoredFile(filename, file.size);
+    if (request.method === 'GET') response.once('finish', (): void => {
+      if (response.statusCode === 200 && Number(response.getHeader('Content-Length')) === file.size) {
+        this.service.recordEvent('download', file.originalName);
+      }
+    });
     response.download(filename, file.originalName, { headers: { 'Content-Type': file.mimeType, 'Cache-Control': 'private, no-store', 'X-Content-Type-Options': 'nosniff' }, dotfiles: 'deny' }, (error: Error | undefined) => {
       if (error && !request.destroyed) next(isMissing(error) ? new HttpError(404, 'FILE_NOT_FOUND', 'File does not exist') : error);
     });
@@ -108,6 +116,7 @@ export class FileController {
       const output = prepared.createStream();
       response.once('close', (): void => { prepared.close().catch((error: unknown): void => { console.error('Bundle cleanup failed', error instanceof Error ? error.name : 'Error'); }); });
       await pipeline(output, response);
+      this.service.recordEvent('download', `lan-files.zip (${ids.length} files)`);
     } finally { await prepared.close(); }
   };
 

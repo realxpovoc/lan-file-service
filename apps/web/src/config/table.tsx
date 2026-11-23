@@ -10,7 +10,7 @@ import type { StoredFile } from '../types/files';
 import { formatBytes, formatDate } from '../utils/format';
 
 interface FileAction {
-  readonly key: 'download' | 'copyUrl' | 'copyId' | 'delete';
+  readonly key: 'download' | 'copyUrl' | 'copyId' | 'share' | 'delete';
   readonly label: string;
   readonly icon: LucideIcon;
   readonly danger?: boolean;
@@ -18,6 +18,7 @@ interface FileAction {
 
 const fileActions: readonly FileAction[] = [
   { key: 'download', label: 'Download', icon: Download },
+  { key: 'share', label: 'Share file', icon: Link },
   { key: 'copyUrl', label: 'Copy download URL', icon: Link },
   { key: 'copyId', label: 'Copy File ID', icon: Copy },
   { key: 'delete', label: 'Delete', icon: Trash2, danger: true }
