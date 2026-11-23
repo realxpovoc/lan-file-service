@@ -1,0 +1,69 @@
+@import "tailwindcss";
+@import "tw-animate-css";
+
+@theme inline {
+  --font-sans: Inter, ui-sans-serif, system-ui, -apple-system, "Segoe UI", Tahoma, sans-serif;
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-destructive-foreground: var(--destructive-foreground);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --radius-sm: calc(var(--radius) - 4px);
+  --radius-md: calc(var(--radius) - 2px);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) + 4px);
+}
+
+:root {
+  color-scheme: dark;
+  --radius: 0.625rem;
+  --background: #070a10;
+  --foreground: #edf7ff;
+  --card: #0d131d;
+  --card-foreground: var(--foreground);
+  --popover: #111d2b;
+  --popover-foreground: var(--foreground);
+  --primary: #35d9ff;
+  --primary-foreground: #05131c;
+  --secondary: #102536;
+  --secondary-foreground: #a1edff;
+  --muted: #142031;
+  --muted-foreground: #9eb1c7;
+  --accent: #143247;
+  --accent-foreground: #bcf3ff;
+  --destructive: #ff7891;
+  --destructive-foreground: #260810;
+  --border: #24364b;
+  --input: #405a74;
+  --ring: var(--primary);
+}
+
+.login-backdrop {
+  background-image: radial-gradient(ellipse at 50% 12%, color-mix(in srgb, var(--primary) 14%, transparent), transparent 62%);
+}
+
+@layer base {
+  * {
+    @apply border-border outline-ring/50;
+  }
+  body {
+    @apply bg-background font-sans text-foreground antialiased;
+  }
+  button:not(:disabled), [role="button"]:not([aria-disabled="true"]) {
+    cursor: pointer;
+  }
+}
