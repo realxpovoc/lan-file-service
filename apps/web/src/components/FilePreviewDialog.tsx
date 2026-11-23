@@ -5,6 +5,7 @@ import { useState, type ReactElement } from 'react';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { loadPreview } from '../services/preview';
+import { recordTransfer } from '../services/transfer-history';
 import type { StoredFile } from '../types/files';
 import { errorMessage, formatBytes } from '../utils/format';
 
@@ -57,7 +58,7 @@ export function FilePreviewDialog({ file, onClose, restoreFocus }: FilePreviewDi
           {preview?.kind === 'pdf' && <iframe src={preview.url} title="PDF preview" className="h-[60dvh] min-h-56 w-full shrink-0 rounded-lg border bg-background" />}
           <div className="flex flex-wrap justify-end gap-2">
             {preview?.kind === 'pdf' && <Button variant="outline" asChild><a href={preview.url} target="_blank" rel="noreferrer"><ExternalLink aria-hidden="true" />Open PDF</a></Button>}
-            <Button asChild><a href={file.downloadUrl} download={file.originalName}><Download aria-hidden="true" />Download file</a></Button>
+            <Button asChild><a href={file.downloadUrl} download={file.originalName} onClick={(): void => recordTransfer(file.originalName, file.size, 'download-requested')}><Download aria-hidden="true" />Download file</a></Button>
           </div>
         </Dialog.Content>
       </Dialog.Portal>

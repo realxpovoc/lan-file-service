@@ -5,6 +5,7 @@ import { SelectionCheckbox } from '../components/SelectionCheckbox';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { previewKind } from '../services/preview';
+import { recordTransfer } from '../services/transfer-history';
 import type { StoredFile } from '../types/files';
 import { formatBytes, formatDate } from '../utils/format';
 
@@ -34,7 +35,7 @@ interface FileColumn {
 type PreviewHandler = (file: StoredFile, trigger: HTMLButtonElement) => void;
 
 function renderFileName(file: StoredFile, onPreview: PreviewHandler): ReactElement {
-  return <div className="flex min-w-0 items-start gap-3">
+  return <div className="flex min-w-0 items-center gap-3">
     <span className="hidden h-9 w-8 shrink-0 items-center justify-center rounded-md bg-accent text-primary/60 md:flex"><File className="size-4" aria-hidden="true" /></span>
     <div className="min-w-0">
       {previewKind(file.mimeType) ? (
@@ -54,7 +55,7 @@ function renderActions(file: StoredFile, onAction: FileActionHandler): ReactElem
     const icon = <action.icon className="size-4" aria-hidden="true" />;
     const label = `${action.label} ${file.originalName}`;
     const className = 'size-8 text-muted-foreground';
-    if (action.key === 'download') return <Button asChild variant="ghost" size="icon" className={className} key={action.key}><a aria-label={label} title={action.label} href={file.downloadUrl} download={file.originalName}>{icon}</a></Button>;
+    if (action.key === 'download') return <Button asChild variant="ghost" size="icon" className={className} key={action.key}><a aria-label={label} title={action.label} href={file.downloadUrl} download={file.originalName} onClick={(): void => recordTransfer(file.originalName, file.size, 'download-requested')}>{icon}</a></Button>;
     return <Button variant="ghost" size="icon" className={`${className} ${action.danger ? 'hover:bg-destructive/10 hover:text-destructive' : ''}`} aria-label={label} title={action.label} onClick={(): void => onAction(action.key, file)} key={action.key}>{icon}</Button>;
   })}</div>;
 }

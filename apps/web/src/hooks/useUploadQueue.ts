@@ -2,14 +2,17 @@ import { useEffect, useRef, useState } from 'react';
 import { toast } from 'sonner';
 import { validateUpload } from '../config/files';
 import { uploadFile } from '../services/api';
+import { createUploadId, discardResumableUpload, resumableThreshold, resumableUpload } from '../services/resumable-upload';
+import { recordTransfer } from '../services/transfer-history';
 import { errorMessage } from '../utils/format';
 
 export interface UploadQueueItem {
   readonly id: number;
+  readonly uploadId: string;
   readonly name: string;
   readonly size: number;
   readonly percent: number;
-  readonly status: 'queued' | 'uploading' | 'success' | 'failed' | 'invalid' | 'cancelled';
+  readonly status: 'queued' | 'uploading' | 'success' | 'failed' | 'invalid' | 'cancelled' | 'waiting';
   readonly error: string | null;
   readonly file: File | null;
 }
@@ -44,6 +47,9 @@ export function useUploadQueue({ maxBytes, extensions, suspended, onUploaded }: 
     mounted.current = true;
     return (): void => {
       mounted.current = false;
+      for (const item of queue.current) {
+        if (item.file && item.size >= resumableThreshold) discardResumableUpload(item.uploadId).catch(() => {});
+      }
       queue.current = [];
       active.current?.controller.abort();
       active.current = null;
@@ -52,7 +58,12 @@ export function useUploadQueue({ maxBytes, extensions, suspended, onUploaded }: 
   useEffect(() => {
     paused.current = suspended;
     if (!suspended) return;
-    queue.current = queue.current.map((item) => item.status === 'queued' || item.status === 'uploading' ? { ...item, status: 'cancelled', file: null, error: null } : item);
+    queue.current = queue.current.map((item) => {
+      if (item.status !== 'queued' && item.status !== 'uploading' && item.status !== 'waiting') return item;
+      if (item.size >= resumableThreshold) discardResumableUpload(item.uploadId).catch(() => {});
+      recordTransfer(item.name, item.size, 'cancelled');
+      return { ...item, status: 'cancelled', file: null, error: null };
+    });
     setItems(queue.current);
     active.current?.controller.abort();
   }, [suspended]);
@@ -66,20 +77,30 @@ export function useUploadQueue({ maxBytes, extensions, suspended, onUploaded }: 
     const file = item.file;
     if (!file) {
       update(item.id, { status: 'invalid', error: 'Choose this file again to upload it.' });
+      recordTransfer(item.name, item.size, 'failed');
       return false;
     }
     const controller = new AbortController();
     active.current = { id: item.id, controller };
     update(item.id, { status: 'uploading', percent: 0, error: null });
     try {
-      await uploadFile(file, (percent): void => {
+      function progress(percent: number): void {
         if (!controller.signal.aborted) update(item.id, { percent });
-      }, controller.signal);
+      }
+      if (file.size >= resumableThreshold) {
+        await resumableUpload(file, item.uploadId, controller.signal, progress, (waiting): void => {
+          if (!controller.signal.aborted) update(item.id, { status: waiting ? 'waiting' : 'uploading' });
+        });
+      } else await uploadFile(file, progress, controller.signal);
       if (controller.signal.aborted) return false;
       update(item.id, { status: 'success', percent: 100, file: null });
+      recordTransfer(item.name, item.size, 'uploaded');
       return true;
     } catch (error) {
-      if (!controller.signal.aborted) update(item.id, { status: 'failed', error: errorMessage(error) });
+      if (!controller.signal.aborted) {
+        update(item.id, { status: 'failed', error: errorMessage(error) });
+        recordTransfer(item.name, item.size, 'failed');
+      }
       return false;
     } finally {
       if (active.current?.id === item.id) active.current = null;
@@ -125,8 +146,9 @@ export function useUploadQueue({ maxBytes, extensions, suspended, onUploaded }: 
     if (!files.length || paused.current) return;
     const additions = files.map((file): UploadQueueItem => {
       const error = validateUpload(file, maxBytes, extensions);
+      if (error) recordTransfer(file.name, file.size, 'failed');
       nextId.current += 1;
-      return { id: nextId.current, name: file.name, size: file.size, percent: 0, status: error ? 'invalid' : 'queued', error, file: error ? null : file };
+      return { id: nextId.current, uploadId: createUploadId(), name: file.name, size: file.size, percent: 0, status: error ? 'invalid' : 'queued', error, file: error ? null : file };
     });
     queue.current = [...queue.current, ...additions];
     setItems(queue.current);
@@ -142,8 +164,10 @@ export function useUploadQueue({ maxBytes, extensions, suspended, onUploaded }: 
 
   function cancel(id: number): void {
     const item = queue.current.find((entry) => entry.id === id);
-    if (item?.status !== 'queued' && item?.status !== 'uploading') return;
+    if (item?.status !== 'queued' && item?.status !== 'uploading' && item?.status !== 'waiting') return;
     update(id, { status: 'cancelled', file: null, error: null });
+    recordTransfer(item.name, item.size, 'cancelled');
+    if (item.size >= resumableThreshold) discardResumableUpload(item.uploadId).catch(() => {});
     if (active.current?.id === id) {
       cancellationNeedsRefresh.current = true;
       active.current.controller.abort();
@@ -152,7 +176,12 @@ export function useUploadQueue({ maxBytes, extensions, suspended, onUploaded }: 
   }
 
   function clearFinished(): void {
-    queue.current = queue.current.filter((item) => item.status === 'queued' || item.status === 'uploading');
+    for (const item of queue.current) {
+      if (item.status === 'failed' && item.size >= resumableThreshold) {
+        discardResumableUpload(item.uploadId).catch(() => {});
+      }
+    }
+    queue.current = queue.current.filter((item) => item.status === 'queued' || item.status === 'uploading' || item.status === 'waiting');
     setItems(queue.current);
     setRefreshError(null);
   }

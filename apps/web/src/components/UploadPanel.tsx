@@ -14,7 +14,7 @@ interface UploadPanelProps {
   readonly onUploaded: () => Promise<void>;
 }
 
-const statusLabels = { queued: 'Queued', uploading: 'Uploading', success: 'Upload complete', failed: 'Upload failed', invalid: 'Invalid file', cancelled: 'Cancelled' } as const;
+const statusLabels = { queued: 'Queued', uploading: 'Uploading', success: 'Upload complete', failed: 'Upload failed', invalid: 'Invalid file', cancelled: 'Cancelled', waiting: 'Waiting for server' } as const;
 
 export function UploadPanel({ maxBytes, extensions, suspended, onUploaded }: UploadPanelProps): ReactElement {
   const { items, refreshError, enqueue, retry, cancel, clearFinished } = useUploadQueue({ maxBytes, extensions, suspended, onUploaded });
@@ -44,10 +44,10 @@ export function UploadPanel({ maxBytes, extensions, suspended, onUploaded }: Upl
           <div className="flex items-start justify-between gap-3">
             <div className="min-w-0 flex-1"><div className="flex items-start gap-2 text-sm"><File className="mt-0.5 size-4 shrink-0 text-muted-foreground" aria-hidden="true" /><span className="break-all font-medium">{item.name}</span></div><p className="mt-1 pl-6 text-xs text-muted-foreground">{formatBytes(item.size)}</p></div>
             {item.status === 'failed' && <Button variant="outline" size="sm" aria-label={`Retry upload ${item.name}`} onClick={(): void => retry(item.id)}><RotateCcw className="size-3" aria-hidden="true" />Retry</Button>}
-            {(item.status === 'queued' || item.status === 'uploading') && <Button variant="outline" size="sm" aria-label={`Cancel upload ${item.name}`} onClick={(): void => cancel(item.id)}><X className="size-3" aria-hidden="true" />Cancel</Button>}
+            {(item.status === 'queued' || item.status === 'uploading' || item.status === 'waiting') && <Button variant="outline" size="sm" aria-label={`Cancel upload ${item.name}`} onClick={(): void => cancel(item.id)}><X className="size-3" aria-hidden="true" />Cancel</Button>}
           </div>
-          <div className="mt-3 flex items-center justify-between gap-3 text-xs" role="status" aria-live="polite"><span className="flex items-center gap-1.5 text-muted-foreground">{item.status === 'uploading' && <LoaderCircle className="size-3 animate-spin" aria-hidden="true" />}{item.status === 'success' && <Check className="size-3 text-primary" aria-hidden="true" />}{statusLabels[item.status]}</span>{item.status !== 'invalid' && <span className="tabular-nums text-muted-foreground">{item.percent}%</span>}</div>
-          {item.status !== 'invalid' && <Progress value={item.percent} aria-label={`Upload progress ${item.name}`} className="mt-2 h-1.5" />}
+          <div className="mt-3 flex items-center justify-between gap-3 text-xs" role="status" aria-live="polite"><span className="flex items-center gap-1.5 text-muted-foreground">{(item.status === 'uploading' || item.status === 'waiting') && <LoaderCircle className="size-3 animate-spin" aria-hidden="true" />}{item.status === 'success' && <Check className="size-3 text-primary" aria-hidden="true" />}{statusLabels[item.status]}</span>{item.status !== 'invalid' && <span className="tabular-nums text-muted-foreground">{item.percent}%</span>}</div>
+          {item.status !== 'invalid' && item.status !== 'cancelled' && <Progress value={item.percent} aria-label={`Upload progress ${item.name}`} className="mt-2 h-1.5" />}
           {item.error && <Alert variant="destructive" className="mt-3"><AlertTitle>{item.status === 'failed' ? 'Upload failed' : 'Unable to upload'}</AlertTitle><AlertDescription>{item.error}{item.status === 'failed' && <p className="mt-1 text-xs">Check the file list before retrying an interrupted upload.</p>}</AlertDescription></Alert>}
         </li>)}
       </ul>

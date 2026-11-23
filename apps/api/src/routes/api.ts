@@ -6,6 +6,7 @@ import type { AppConfig } from '../config/env.js';
 import { Authentication } from '../middlewares/auth.js';
 import { FileController } from '../controllers/files.js';
 import { FileService } from '../services/file-service.js';
+import { resumableRoutes } from './resumable.js';
 import { getLanUrls } from '../utils/network.js';
 
 export function apiRoutes(config: AppConfig, service: FileService): Router {
@@ -18,6 +19,7 @@ export function apiRoutes(config: AppConfig, service: FileService): Router {
   router.post('/auth/session', loginLimit, (request, response): void => authentication.login(request, response));
   router.delete('/auth/session', (request, response): void => authentication.logout(request, response));
   router.use(authentication.protect);
+  router.use('/uploads/resumable', resumableRoutes(service, config));
   router.get('/server/lan-urls', (request, response): void => {
     const port = request.socket.localPort ?? config.port;
     response.json({ lanUrls: getLanUrls(port, Boolean(config.tlsCertFile && config.tlsKeyFile)) });

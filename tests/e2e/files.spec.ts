@@ -369,9 +369,52 @@ test('cancels active and queued uploads while continuing the next file', async (
     expect(sent).toEqual([active, remaining]);
     const response = await request.get(`${apiPrefix}/files?search=cancel-`, { headers: apiHeaders });
     expect((await response.json()).files.map((file: { originalName: string }): string => file.originalName)).toEqual([remaining]);
+    await page.reload();
+    await page.getByRole('button', { name: 'Transfer history', exact: true }).click();
+    const history = page.getByRole('dialog', { name: 'Transfer history', exact: true });
+    for (const name of [queued, active]) {
+      await expect(history.getByRole('listitem').filter({ hasText: name })).toContainText('Cancelled');
+    }
+    await expect(history.getByRole('listitem').filter({ hasText: remaining })).toContainText('Uploaded');
   } finally {
     release?.();
   }
+});
+
+test('keeps browser transfer records after reload and clears only history', async ({ page, request }): Promise<void> => {
+  await page.setViewportSize({ width: 320, height: 720 });
+  await page.goto('/');
+  await page.getByLabel('Access key', { exact: true }).fill(accessKey);
+  await page.getByRole('button', { name: 'Sign in', exact: true }).click();
+  const trigger = page.getByRole('button', { name: 'Transfer history', exact: true });
+  await expect(trigger).toBeInViewport({ ratio: 1 });
+  await expect(page.getByRole('button', { name: 'Sign out', exact: true })).toBeInViewport({ ratio: 1 });
+  await trigger.click();
+  const history = page.getByRole('dialog', { name: 'Transfer history', exact: true });
+  await expect(history.getByText('No transfers yet.')).toBeVisible();
+  await history.getByRole('button', { name: 'Close history' }).click();
+  const valid = 'history-test.txt';
+  const invalid = 'history-invalid.exe';
+  await page.getByLabel('Choose file to upload', { exact: true }).setInputFiles([valid, invalid].map((name) => ({
+    name, mimeType: 'text/plain', buffer: Buffer.from(name),
+  })));
+  const download = page.waitForEvent('download');
+  await page.getByRole('link', { name: `Download ${valid}`, exact: true }).click();
+  expect((await download).suggestedFilename()).toBe(valid);
+  await page.reload();
+  await trigger.click();
+  const rows = history.getByRole('listitem');
+  await expect(rows.filter({ hasText: valid }).filter({ hasText: 'Uploaded' })).toHaveCount(1);
+  await expect(rows.filter({ hasText: valid }).filter({ hasText: 'Download requested' })).toHaveCount(1);
+  await expect(rows.filter({ hasText: invalid })).toContainText('Failed');
+  const snapshot = await page.evaluate(() => window.localStorage.getItem('lan-file-service.transfer-history.v1'));
+  expect(snapshot).not.toContain(accessKey);
+  expect(snapshot).not.toContain('/api/');
+  await history.getByRole('button', { name: 'Clear history', exact: true }).click();
+  await history.getByRole('button', { name: 'Confirm clear', exact: true }).click();
+  await expect(history.getByText('No transfers yet.')).toBeVisible();
+  const listing = await request.get(`${apiPrefix}/files?search=${valid}`, { headers: apiHeaders });
+  expect((await listing.json()).pagination.total).toBe(1);
 });
 
 test('shows a near-quota warning and sends the review filter', async ({ page }): Promise<void> => {
@@ -389,4 +432,71 @@ test('shows a near-quota warning and sends the review filter', async ({ page }):
   await page.getByRole('button', { name: 'Review old files', exact: true }).click();
   expect((await filter).status()).toBe(200);
   await expect(page.getByRole('button', { name: 'Show all files', exact: true })).toBeVisible();
+});
+
+test('resumes at the server-confirmed offset after a successful chunk response is lost', async ({ page, request }): Promise<void> => {
+  const filename = 'resumable-network.txt';
+  const bytes = Buffer.concat([Buffer.alloc(1024 * 1024, 65), Buffer.from('resumed exact bytes ภาษาไทย')]);
+  let lostResponse = false;
+  let healthy = false;
+  let failedHealthChecks = 0;
+  let lostCompletion = false;
+  const patchOffsets: number[] = [];
+  const observedOffsets: number[] = [];
+  await page.route('**/health', async (route): Promise<void> => {
+    if (!healthy) {
+      failedHealthChecks += 1;
+      await route.fulfill({ status: 503, contentType: 'application/json', body: '{"status":"unavailable"}' });
+      return;
+    }
+    await route.continue();
+  });
+  await page.route('**/api/v1/uploads/resumable/**', async (route): Promise<void> => {
+    const method = route.request().method();
+    if (method === 'PATCH') {
+      patchOffsets.push(Number(route.request().headers()['upload-offset']));
+      if (!lostResponse) {
+        const accepted = await route.fetch();
+        expect(accepted.status()).toBe(200);
+        expect((await accepted.json()).offset).toBe(1024 * 1024);
+        lostResponse = true;
+        await route.abort('connectionreset');
+        return;
+      }
+    }
+    if (method === 'POST' && route.request().url().endsWith('/complete') && !lostCompletion) {
+      const response = await route.fetch();
+      expect(response.status()).toBe(200);
+      expect((await response.json()).complete).toBe(true);
+      lostCompletion = true;
+      await route.abort('connectionreset');
+      return;
+    }
+    if (method === 'GET') {
+      const response = await route.fetch();
+      const state = await response.json();
+      observedOffsets.push(state.offset);
+      await route.fulfill({ response });
+      return;
+    }
+    await route.continue();
+  });
+  await page.goto('/');
+  await page.getByLabel('Access key', { exact: true }).fill(accessKey);
+  await page.getByRole('button', { name: 'Sign in', exact: true }).click();
+  await page.getByLabel('Choose file to upload', { exact: true }).setInputFiles({ name: filename, mimeType: 'text/plain', buffer: bytes });
+  const item = page.getByRole('listitem', { name: `Upload ${filename}`, exact: true });
+  await expect(item.getByText('Waiting for server', { exact: true })).toBeVisible();
+  await expect.poll((): number => failedHealthChecks).toBeGreaterThan(0);
+  healthy = true;
+  await expect(item.getByText('Upload complete', { exact: true })).toBeVisible({ timeout: 15000 });
+  expect(lostCompletion).toBe(true);
+  expect(patchOffsets).toEqual([0, 1024 * 1024]);
+  expect(observedOffsets).toContain(1024 * 1024);
+  const listing = await request.get(`${apiPrefix}/files?search=${filename}`, { headers: apiHeaders });
+  const files = (await listing.json()).files;
+  expect(files).toHaveLength(1);
+  expect(files[0].checksum).toBe(createHash('sha256').update(bytes).digest('hex'));
+  const download = await request.get(files[0].downloadUrl, { headers: apiHeaders });
+  expect(await download.body()).toEqual(bytes);
 });

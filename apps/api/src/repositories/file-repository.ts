@@ -41,7 +41,7 @@ export class FileRepository {
       }
     }
     for (const name of await readdir(this.config.tempDir)) {
-      if (/^\.lan-upload-[a-f0-9-]+$/.test(name)) await rm(path.join(this.config.tempDir, name), { force: true });
+      if (/^\.lan-(upload|resume)-[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/.test(name)) await rm(path.join(this.config.tempDir, name), { force: true });
     }
     for (const name of await readdir(this.config.metadataDir)) {
       if (!/^\.lan-[a-f0-9-]+\.(pending|deleted)$/.test(name)) continue;

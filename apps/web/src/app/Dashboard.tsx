@@ -11,12 +11,14 @@ import { Brand } from '../components/Brand';
 import { FileTable } from '../components/FileTable';
 import { PhoneAccessDialog } from '../components/PhoneAccessDialog';
 import { StorageDashboard } from '../components/StorageDashboard';
+import { TransferHistoryDialog } from '../components/TransferHistoryDialog';
 import { UploadPanel } from '../components/UploadPanel';
 import { initialFilters, parseSort, sortOptions } from '../config/files';
 import type { FileActionHandler } from '../config/table';
 import { useFiles } from '../hooks/useFiles';
 import type { FileFilters, StoredFile } from '../types/files';
 import { prepareBundleDownload } from '../services/api';
+import { recordTransfer } from '../services/transfer-history';
 import { copyText } from '../utils/clipboard';
 import { errorMessage } from '../utils/format';
 
@@ -92,6 +94,7 @@ export function Dashboard({ onLogout, loggingOut }: DashboardProps): ReactElemen
       document.body.append(link);
       link.click();
       link.remove();
+      recordTransfer(`lan-files.zip (${selectedIds.length} files)`, null, 'download-requested');
     } catch (error) {
       setSelectionError(errorMessage(error));
     } finally {
@@ -101,10 +104,11 @@ export function Dashboard({ onLogout, loggingOut }: DashboardProps): ReactElemen
   }
   const refreshing = files.isFetching || storage.isFetching;
   return <div className="min-h-dvh">
-    <header className="sticky top-0 z-30 border-b bg-card"><div className="mx-auto flex min-h-20 max-w-7xl items-center justify-between gap-4 px-5 py-4 sm:px-8">
+    <header className="sticky top-0 z-30 border-b bg-card"><div className="mx-auto flex min-h-20 max-w-7xl items-center justify-between gap-2 px-3 py-4 sm:gap-4 sm:px-8">
       <Brand />
-      <div className="flex items-center gap-2 sm:gap-4">
-        <span className="hidden items-center gap-2 text-xs text-muted-foreground md:inline-flex"><span className="size-1.5 rounded-full bg-primary shadow-sm shadow-primary/50" />Connected to your server</span>
+      <div className="flex items-center gap-1 sm:gap-4">
+        <span className="hidden items-center gap-2 text-xs text-muted-foreground lg:inline-flex"><span className="size-1.5 rounded-full bg-primary shadow-sm shadow-primary/50" />Connected to your server</span>
+        <TransferHistoryDialog />
         <PhoneAccessDialog />
         <Button variant="outline" aria-label="Sign out" disabled={loggingOut} onClick={onLogout}><LogOut className="size-4" aria-hidden="true" /><span className="hidden sm:inline">Sign out</span></Button>
       </div>

@@ -15,15 +15,23 @@ export class FileService {
 
   constructor(readonly repository: FileRepository, private readonly config: AppConfig) {}
 
-  async upload(file: Express.Multer.File, signal: AbortSignal): Promise<ReturnType<typeof publicFile>> {
-    signal.throwIfAborted();
-    const originalName = decodeFilename(file.originalname);
-    if (originalName.length === 0 || originalName.length > 255 || [...originalName].some((character) => character.charCodeAt(0) < 32 || character.charCodeAt(0) === 127 || character === '/' || character === '\\')) throw new HttpError(400, 'INVALID_FILENAME', 'Invalid filename');
+  reserve(size: number): () => void {
     const quota = this.config.quotaBytes;
-    if (quota !== null && this.repository.usedBytes() + this.reservedBytes + file.size > quota) {
-      throw new HttpError(507, 'STORAGE_QUOTA_EXCEEDED', 'Storage quota exceeded. Free some space before uploading.');
-    }
-    this.reservedBytes += file.size;
+    if (quota !== null && this.repository.usedBytes() + this.reservedBytes + size > quota) throw new HttpError(507, 'STORAGE_QUOTA_EXCEEDED', 'Storage quota exceeded. Free some space before uploading.');
+    this.reservedBytes += size;
+    let released = false;
+    return (): void => {
+      if (released) return;
+      released = true;
+      this.reservedBytes -= size;
+    };
+  }
+
+  async upload(file: Pick<Express.Multer.File, 'path' | 'originalname' | 'size'>, signal: AbortSignal, options: { reserved?: boolean; unicodeName?: boolean } = {}): Promise<ReturnType<typeof publicFile>> {
+    signal.throwIfAborted();
+    const originalName = options.unicodeName ? file.originalname : decodeFilename(file.originalname);
+    if (originalName.length === 0 || originalName.length > 255 || [...originalName].some((character) => character.charCodeAt(0) < 32 || character.charCodeAt(0) === 127 || character === '/' || character === '\\')) throw new HttpError(400, 'INVALID_FILENAME', 'Invalid filename');
+    const release = options.reserved ? (): void => {} : this.reserve(file.size);
     try {
       const type = await validateFile(file.path, originalName);
       signal.throwIfAborted();
@@ -37,7 +45,7 @@ export class FileService {
       await this.repository.insert(metadata, file.path, signal);
       return publicFile(metadata, this.config.apiPrefix);
     } finally {
-      this.reservedBytes -= file.size;
+      release();
     }
   }
 
