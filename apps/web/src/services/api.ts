@@ -50,7 +50,9 @@ export async function getLanUrls(): Promise<readonly string[]> {
     try {
       const url = new URL(value);
       if (!['http:', 'https:'].includes(url.protocol) || url.username || url.password ||
-        url.pathname !== '/' || url.search || url.hash || !/^\d+\.\d+\.\d+\.\d+$/.test(url.hostname) ||
+        url.pathname !== '/' || url.search || url.hash) continue;
+      if (url.protocol === 'https:' && url.origin === window.location.origin) { urls.add(url.href); continue; }
+      if (!/^\d+\.\d+\.\d+\.\d+$/.test(url.hostname) ||
         url.hostname.startsWith('127.') || url.hostname === '0.0.0.0') continue;
       urls.add(`${url.origin}/`);
     } catch {

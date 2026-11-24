@@ -39,6 +39,17 @@ npm run start:lan
 
 บนเครื่องเซิร์ฟเวอร์เปิด `http://localhost:3001` บนเครื่องอื่นให้ใช้หนึ่งใน URL แบบ LAN ที่แสดงในเทอร์มินัลตอนเริ่ม เช่น `http://192.168.1.100:3001` หากมีหลาย IP ให้เลือก interface ที่เชื่อมกับเครื่องลูกข่าย ตรวจ IP เพิ่มได้ด้วย `ipconfig` บน Windows หรือดู **System Settings → Network → Wi-Fi → Details → TCP/IP** บน macOS
 
+## ใช้ข้ามเครือข่ายผ่าน Railway
+
+Railway รันเว็บและ API ในบริการเดียวกัน และให้ URL HTTPS สำหรับเบราว์เซอร์และ Postman ไฟล์ใหม่และลิงก์แชร์อยู่บน Volume ของ Railway
+
+1. สร้างบริการจาก GitHub repo `realxpovoc/lan-file-service` สาขา `main` ใช้ root directory ของ repo เพื่อให้ Railway พบ `Dockerfile`
+2. แนบ Volume กับบริการที่ mount path `/data` แล้วสร้าง public domain ใน **Settings → Networking → Generate Domain** แอปใช้ `PORT` ที่ Railway กำหนด และอ่านโดเมนกับพาธ Volume จากตัวแปรที่ Railway ใส่ให้
+3. ตั้ง `API_KEY` เป็นคีย์สุ่มใหม่บน Railway และตั้ง `STORAGE_QUOTA_MB` ต่ำกว่าความจุ Volume เผื่อพื้นที่สำหรับไฟล์ชั่วคราว หาก Volume เป็นของ root และเขียนไม่ได้ ให้ตั้ง `RAILWAY_RUN_UID=0` ตามคู่มือ Railway ใช้หนึ่ง replica และตั้ง **Healthcheck Path** เป็น `/health`
+4. Deploy แล้วลอง `GET https://<railway-domain>/health` จากเครื่องอีกเครือข่าย ควรได้ `200 OK` ใน Postman ให้ใช้ `https://<railway-domain>` เป็น `baseUrl` และใช้ API key จาก Railway
+
+ถ้าการ deploy ครั้งแรกเริ่มก่อนสร้างโดเมนหรือแนบ Volume ให้ตั้งค่าทั้งสองอย่างแล้ว redeploy แอปจะใช้ไดเรกทอรี `uploads`, `metadata` และ `tmp` ใต้ Volume โดยอัตโนมัติ
+
 ### ใช้เว็บ
 
 1. เปิด URL ของเซิร์ฟเวอร์ กรอก `API_KEY` ที่ช่อง **Access key** แล้วกด **Sign in**

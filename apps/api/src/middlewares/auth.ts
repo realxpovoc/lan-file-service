@@ -33,7 +33,7 @@ export class Authentication {
 
   validateOrigin(request: Request): void {
     const origin = request.get('origin');
-    const expected = `${request.protocol}://${request.get('host')}`;
+    const expected = this.config.publicOrigin ?? `${request.protocol}://${request.get('host')}`;
     if (origin !== expected) throw new HttpError(403, 'CSRF_REJECTED', 'Request origin is not allowed');
   }
 
@@ -46,7 +46,7 @@ export class Authentication {
     if (previous) this.sessions.delete(previous);
     const id = randomBytes(32).toString('hex');
     this.sessions.set(id, Date.now() + this.config.sessionTtlMs);
-    response.cookie('lan_session', id, { httpOnly: true, sameSite: 'strict', secure: request.secure, path: this.config.apiPrefix, maxAge: this.config.sessionTtlMs });
+    response.cookie('lan_session', id, { httpOnly: true, sameSite: 'strict', secure: request.secure || Boolean(this.config.publicOrigin), path: this.config.apiPrefix, maxAge: this.config.sessionTtlMs });
     response.json({ authenticated: true });
   }
 
@@ -54,7 +54,7 @@ export class Authentication {
     this.validateOrigin(request);
     const id = this.sessionId(request);
     if (id) this.sessions.delete(id);
-    response.clearCookie('lan_session', { httpOnly: true, sameSite: 'strict', secure: request.secure, path: this.config.apiPrefix });
+    response.clearCookie('lan_session', { httpOnly: true, sameSite: 'strict', secure: request.secure || Boolean(this.config.publicOrigin), path: this.config.apiPrefix });
     response.json({ authenticated: false });
   }
 

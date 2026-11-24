@@ -30,7 +30,7 @@ export function PhoneAccessDialog(): ReactElement {
           <div className="space-y-2 pr-7">
             <Dialog.Title className="text-xl font-semibold tracking-tight">Open on phone</Dialog.Title>
             <Dialog.Description className="text-sm text-muted-foreground">
-              Scan with a phone on the same Wi-Fi, then enter the access key.
+              Scan with a phone that can reach this address, then enter the access key.
             </Dialog.Description>
           </div>
           <Dialog.Close asChild>
@@ -38,7 +38,7 @@ export function PhoneAccessDialog(): ReactElement {
               <X aria-hidden="true" />
             </Button>
           </Dialog.Close>
-          {addresses.isPending && <p role="status" className="flex items-center gap-2 text-sm text-muted-foreground"><LoaderCircle className="size-4 animate-spin" aria-hidden="true" />Finding LAN addresses…</p>}
+          {addresses.isPending && <p role="status" className="flex items-center gap-2 text-sm text-muted-foreground"><LoaderCircle className="size-4 animate-spin" aria-hidden="true" />Finding server addresses…</p>}
           {addresses.isError && <div className="space-y-3">
             <p role="alert" className="text-sm text-destructive">{errorMessage(addresses.error)}</p>
             <Button variant="outline" size="sm" onClick={(): void => { addresses.refetch().catch(() => {}); }}>Retry</Button>

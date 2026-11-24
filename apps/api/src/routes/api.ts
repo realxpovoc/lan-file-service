@@ -1,9 +1,10 @@
 import { LinkService } from '../services/link-service.js';
 import { fileTypes } from '../config/file-types.js';
+import { isIP } from 'node:net';
 import { randomUUID } from 'node:crypto';
-import { Router } from 'express';
+import { Router, type Request } from 'express';
 import multer from 'multer';
-import { rateLimit } from 'express-rate-limit';
+import { ipKeyGenerator, rateLimit } from 'express-rate-limit';
 import type { AppConfig } from '../config/env.js';
 import { Authentication } from '../middlewares/auth.js';
 import { FileController } from '../controllers/files.js';
@@ -14,13 +15,19 @@ import { getLanUrls } from '../utils/network.js';
 export function apiRoutes(config: AppConfig, service: FileService, links: LinkService): Router {
   const router = Router();
   const authentication = new Authentication(config);
+  const clientKey = config.publicOrigin ? {
+    keyGenerator: (request: Request): string => {
+      const clientIp = request.get('x-real-ip');
+      return ipKeyGenerator(clientIp && isIP(clientIp) ? clientIp : request.ip ?? 'unknown');
+    },
+  } : {};
   const controller = new FileController(service, config);
   const upload = multer({ storage: multer.diskStorage({ destination: config.tempDir, filename: (_request, _file, callback): void => callback(null, `.lan-upload-${randomUUID()}`) }), limits: { fileSize: config.maxUploadBytes, files: 1, fields: 0, parts: 1, fieldNameSize: 100 } });
-  const loginLimit = rateLimit({ windowMs: 15 * 60_000, limit: 20, standardHeaders: 'draft-8', legacyHeaders: false, handler: (_request, response): void => { response.status(429).json({ error: { code: 'RATE_LIMITED', message: 'Too many login attempts. Try again later.' } }); } });
+  const loginLimit = rateLimit({ ...clientKey, windowMs: 15 * 60_000, limit: 20, standardHeaders: 'draft-8', legacyHeaders: false, handler: (_request, response): void => { response.status(429).json({ error: { code: 'RATE_LIMITED', message: 'Too many login attempts. Try again later.' } }); } });
   router.get('/auth/session', (request, response): void => { response.json({ authenticated: authentication.authenticated(request) }); });
   router.post('/auth/session', loginLimit, (request, response): void => authentication.login(request, response));
   router.delete('/auth/session', (request, response): void => authentication.logout(request, response));
-  const publicLimit = rateLimit({ windowMs: 60_000, limit: 60, standardHeaders: 'draft-8', legacyHeaders: false });
+  const publicLimit = rateLimit({ ...clientKey, windowMs: 60_000, limit: 60, standardHeaders: 'draft-8', legacyHeaders: false });
   router.use('/public', publicLimit);
   router.get('/public/inbox/:token', (request, response): void => {
     const link = links.require(request.params.token, 'inbox');
@@ -46,7 +53,8 @@ export function apiRoutes(config: AppConfig, service: FileService, links: LinkSe
   router.use('/uploads/resumable', resumableRoutes(service, config));
   router.get('/server/lan-urls', (request, response): void => {
     const port = request.socket.localPort ?? config.port;
-    response.json({ lanUrls: getLanUrls(port, Boolean(config.tlsCertFile && config.tlsKeyFile)) });
+    const lanUrls = config.publicOrigin ? [`${config.publicOrigin}/`] : getLanUrls(port, Boolean(config.tlsCertFile && config.tlsKeyFile));
+    response.json({ lanUrls });
   });
   router.post('/files/upload', upload.single('file'), controller.upload);
   router.get('/files', controller.list);
