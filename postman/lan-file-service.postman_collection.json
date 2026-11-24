@@ -111,10 +111,10 @@
               "if (pm.response.code === 201) {",
               "    const file = pm.response.json().file;",
               "    pm.test(\"File metadata\", () => {",
-              "        pm.expect(file.id).to.match(/^[a-f0-9-]{36}$/i);",
+              "        pm.expect(file.shortId).to.match(/^[A-Z0-9]{5}$/);",
               "        pm.expect(file.checksum).to.match(/^[a-f0-9]{64}$/);",
               "    });",
-              "    pm.collectionVariables.set(\"fileId\", file.id);",
+              "    pm.collectionVariables.set(\"fileId\", file.shortId);",
               "}"
             ]
           }
@@ -160,10 +160,10 @@
               "if (pm.response.code === 201) {",
               "    const file = pm.response.json().file;",
               "    pm.test(\"File metadata\", () => {",
-              "        pm.expect(file.id).to.match(/^[a-f0-9-]{36}$/i);",
+              "        pm.expect(file.shortId).to.match(/^[A-Z0-9]{5}$/);",
               "        pm.expect(file.checksum).to.match(/^[a-f0-9]{64}$/);",
               "    });",
-              "    pm.collectionVariables.set(\"fileId\", file.id);",
+              "    pm.collectionVariables.set(\"fileId\", file.shortId);",
               "}"
             ]
           }
@@ -209,10 +209,10 @@
               "if (pm.response.code === 201) {",
               "    const file = pm.response.json().file;",
               "    pm.test(\"File metadata\", () => {",
-              "        pm.expect(file.id).to.match(/^[a-f0-9-]{36}$/i);",
+              "        pm.expect(file.shortId).to.match(/^[A-Z0-9]{5}$/);",
               "        pm.expect(file.checksum).to.match(/^[a-f0-9]{64}$/);",
               "    });",
-              "    pm.collectionVariables.set(\"fileId\", file.id);",
+              "    pm.collectionVariables.set(\"fileId\", file.shortId);",
               "}"
             ]
           }
@@ -327,7 +327,7 @@
             "type": "text/javascript",
             "exec": [
               "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
-              "pm.test(\"Matches the requested ID\", () => pm.expect(pm.response.json().file.id).to.eql(pm.variables.get(\"fileId\")));"
+              "pm.test(\"Matches the requested ID\", () => pm.expect(pm.response.json().file.shortId).to.eql(pm.variables.get(\"fileId\")));"
             ]
           }
         }

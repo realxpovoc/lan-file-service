@@ -80,11 +80,12 @@ describe('LAN shared file API', (): void => {
     const result = await upload('documents.zip', bytes).expect(201);
     const file = result.body.file;
     expect(file.id).toMatch(/^[0-9a-f-]{36}$/);
+    expect(file.shortId).toMatch(/^[A-Z0-9]{5}$/);
     expect(file.originalName).toBe('documents.zip');
     expect(file.size).toBe(bytes.length);
     expect(file.checksum).toBe(createHash('sha256').update(bytes).digest('hex'));
     expect(JSON.stringify(file)).not.toContain(directory);
-    await request(app).get(`${apiPrefix}/files/${file.id}`).set('X-API-Key', accessKey).expect(200)
+    await request(app).get(`${apiPrefix}/files/${file.shortId}`).set('X-API-Key', accessKey).expect(200)
       .expect((response): void => { expect(response.body.file).toEqual(file); });
     const download = await request(app).get(file.downloadUrl).set('X-API-Key', accessKey).buffer(true).parse((response, callback): void => {
       const chunks: Buffer[] = [];
@@ -96,8 +97,8 @@ describe('LAN shared file API', (): void => {
     expect(download.headers['content-length']).toBe(String(bytes.length));
     expect(download.headers['content-disposition']).toContain('documents.zip');
     const restarted = await createApp(config);
-    await request(restarted).get(`${apiPrefix}/files/${file.id}`).set('X-API-Key', accessKey).expect(200);
-    await request(app).delete(`${apiPrefix}/files/${file.id}`).set('X-API-Key', accessKey).expect(204);
+    await request(restarted).get(`${apiPrefix}/files/${file.shortId}`).set('X-API-Key', accessKey).expect(200);
+    await request(app).delete(`${apiPrefix}/files/${file.shortId}`).set('X-API-Key', accessKey).expect(204);
     await request(app).get(file.downloadUrl).set('X-API-Key', accessKey).expect(404);
     expect(await readdir(config.uploadDir)).toHaveLength(0);
     expect(await readdir(config.metadataDir)).toHaveLength(0);

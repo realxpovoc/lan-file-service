@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { fileTypes } from '../config/file-types.js';
 
-export const idSchema = z.uuid();
+export const idSchema = z.union([z.uuid(), z.string().regex(/^[A-Za-z0-9]{5}$/)]);
 export const listSchema = z.object({
   page: z.coerce.number().int().min(1).max(1_000_000).default(1),
   pageSize: z.coerce.number().int().min(1).max(100).default(20),

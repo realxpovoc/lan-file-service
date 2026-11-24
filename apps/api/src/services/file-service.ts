@@ -48,7 +48,7 @@ export class FileService {
       const hash = createHash('sha256');
       for await (const chunk of createReadStream(file.path, { signal })) hash.update(chunk);
       const metadata: StoredFile = {
-        id: randomUUID(), originalName, ...type, size: file.size,
+        id: randomUUID(), shortId: this.repository.createShortId(), originalName, ...type, size: file.size,
         checksum: hash.digest('hex'), uploadedAt: new Date().toISOString(),
       };
       await chmod(file.path, 0o600);

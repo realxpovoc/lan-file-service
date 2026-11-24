@@ -1,5 +1,6 @@
 export interface StoredFile {
   id: string;
+  shortId: string;
   originalName: string;
   extension: string;
   mimeType: string;
