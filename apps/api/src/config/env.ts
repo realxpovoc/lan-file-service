@@ -20,7 +20,7 @@ const environmentSchema = z.object({
   UPLOAD_DIR: z.string().min(1).optional(),
   METADATA_DIR: z.string().min(1).optional(),
   TEMP_DIR: z.string().min(1).optional(),
-  API_KEY: z.string().min(24).refine((key) => key !== 'replace-with-a-long-random-secret', 'Set a generated API_KEY'),
+  API_KEY: z.string().min(8).refine((key) => key !== 'replace-with-a-long-random-secret', 'API_KEY must be at least 8 characters'),
   RAILWAY_DEPLOYMENT_ID: z.string().min(1).optional(),
   RAILWAY_PUBLIC_DOMAIN: z.hostname().optional(),
   RAILWAY_VOLUME_MOUNT_PATH: z.string().startsWith('/').optional(),

@@ -1,7 +1,7 @@
 {
   "info": {
     "name": "LAN File Service",
-    "description": "Set baseUrl and apiKey before running. Select valid ZIP, PDF and PNG fixtures for uploads. Run Delete File only against the file you intend to remove.",
+    "description": "Set baseUrl and apiKey in collection variables. The collection sends X-API-Key automatically. Select valid ZIP, PDF and PNG fixtures for uploads. Run Delete File only against the file you intend to remove.",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
   "auth": {
