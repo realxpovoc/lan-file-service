@@ -15,6 +15,7 @@
     "build": "npm run build --workspaces",
     "start": "node apps/api/dist/server.js",
     "start:lan": "npm run build && npm start",
+    "share:pinggy": "node --env-file-if-exists=.env scripts/share-pinggy.mjs",
     "typecheck": "npm run typecheck --workspaces && tsc -p tsconfig.tests.json",
     "lint": "eslint .",
     "test": "vitest run",
